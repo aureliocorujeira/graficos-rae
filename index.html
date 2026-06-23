@@ -1,0 +1,504 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Gerador de Gráficos RAE — Unimed CNU</title>
+<style>
+  :root{
+    --verde:#00995D; --verde-esc:#004E4C; --citrico:#B1D34B; --laranja:#F47920;
+    --card:#F4F5F4; --line:#E3E6E4; --txt:#2B3A38; --muted:#6A7975;
+  }
+  *{box-sizing:border-box}
+  body{margin:0;font-family:'Segoe UI',Calibri,Arial,sans-serif;color:var(--txt);background:#EEF1EF}
+  header{background:var(--verde-esc);color:#fff;padding:14px 22px;display:flex;align-items:center;gap:12px}
+  header .rae{color:var(--laranja);font-weight:800;font-size:22px;letter-spacing:1px}
+  header h1{font-size:16px;margin:0;font-weight:600}
+  .wrap{display:grid;grid-template-columns:340px 1fr;gap:0;min-height:calc(100vh - 52px)}
+  .panel{background:#fff;border-right:1px solid var(--line);padding:18px 18px 40px;overflow:auto}
+  .stage{padding:26px;display:flex;flex-direction:column;align-items:center;gap:18px}
+  label{display:block;font-size:12px;font-weight:700;color:var(--verde-esc);margin:14px 0 5px;text-transform:uppercase;letter-spacing:.4px}
+  input[type=text],textarea,select{width:100%;padding:8px 10px;border:1px solid #cfd6d3;border-radius:7px;font-size:13px;font-family:inherit;color:var(--txt)}
+  textarea{resize:vertical;min-height:42px}
+  .row{display:flex;gap:10px}
+  .row>div{flex:1}
+  .clr{display:flex;align-items:center;gap:8px}
+  .clr input[type=color]{width:38px;height:32px;border:1px solid #cfd6d3;border-radius:6px;padding:0;background:#fff;cursor:pointer}
+  .seg{display:flex;border:1px solid #cfd6d3;border-radius:8px;overflow:hidden;margin-top:4px}
+  .seg button{flex:1;border:none;background:#fff;padding:8px;font-size:13px;cursor:pointer;font-weight:600;color:var(--muted)}
+  .seg button.on{background:var(--verde);color:#fff}
+  .hint{font-size:11px;color:var(--muted);margin-top:3px;text-transform:none;font-weight:400;letter-spacing:0}
+  .actions{margin-top:22px;display:flex;flex-direction:column;gap:9px}
+  .btn{border:none;border-radius:8px;padding:11px;font-size:13px;font-weight:700;cursor:pointer;width:100%}
+  .btn-primary{background:var(--verde);color:#fff}
+  .btn-ghost{background:#fff;color:var(--verde-esc);border:1.5px solid var(--verde)}
+  .btn:active{transform:translateY(1px)}
+  #preview{box-shadow:0 6px 22px rgba(0,0,0,.08);border-radius:12px;background:#fff;padding:6px}
+  .sz{display:flex;gap:8px;align-items:center;font-size:12px;color:var(--muted)}
+  .sz input{width:70px}
+  .tag{display:inline-block;background:var(--verde-esc);color:#fff;font-style:italic;font-weight:700;font-size:12px;padding:4px 14px;border-radius:14px;margin-bottom:6px}
+
+  /* paste feedback */
+  .paste-ok{
+    display:none;font-size:10.5px;color:var(--verde);font-weight:700;
+    margin-top:3px;padding:4px 8px;background:#edfaf4;border-radius:6px;
+  }
+  .paste-ok.show{display:block}
+
+  /* toggle switch */
+  .toggle-row{display:flex;align-items:center;gap:8px;margin-top:14px}
+  .toggle-row label{margin:0;font-size:12px;font-weight:700;color:var(--verde-esc);text-transform:uppercase;letter-spacing:.4px}
+  .switch{position:relative;display:inline-block;width:38px;height:22px;flex-shrink:0}
+  .switch input{opacity:0;width:0;height:0}
+  .slider{
+    position:absolute;cursor:pointer;top:0;left:0;right:0;bottom:0;
+    background:#cfd6d3;border-radius:22px;transition:.2s;
+  }
+  .slider:before{
+    position:absolute;content:"";height:16px;width:16px;left:3px;bottom:3px;
+    background:#fff;border-radius:50%;transition:.2s;
+  }
+  input:checked+.slider{background:var(--verde)}
+  input:checked+.slider:before{transform:translateX(16px)}
+
+  /* divider */
+  .divider{border:none;border-top:1px solid var(--line);margin:14px 0 0}
+</style>
+</head>
+<body>
+<header>
+  <span class="rae">RAE</span>
+  <h1>Gerador de Gráficos — padrão RAE / Unimed CNU</h1>
+</header>
+
+<div class="wrap">
+  <!-- CONTROLES -->
+  <div class="panel">
+    <span class="tag">Configuração</span>
+
+    <label>Título do gráfico</label>
+    <input type="text" id="title" value="Custo total por mês (R$)">
+
+    <label>Tipo</label>
+    <div class="seg" id="typeSeg">
+      <button data-t="line" class="on">Linha</button>
+      <button data-t="bar">Barras</button>
+      <button data-t="bar-stacked">Barras Empilhadas</button>
+    </div>
+
+    <label>Rótulos do eixo X <span class="hint">(vírgula ou cole do Excel)</span></label>
+    <input type="text" id="labels" value="Janeiro, Fevereiro, Março">
+    <div class="paste-ok" id="fb-labels">✓ Rótulos colados do Excel</div>
+
+    <label>Formato do eixo Y</label>
+    <select id="fmt">
+      <option value="num">Número (1.234)</option>
+      <option value="mi">R$ milhões (R$ 1,2M)</option>
+      <option value="mil">R$ milhares (R$ 1.234)</option>
+      <option value="rs">R$ inteiro</option>
+      <option value="pct">Percentual (%)</option>
+    </select>
+
+    <div class="toggle-row">
+      <label style="flex:1" for="showLabels">Exibir valores</label>
+      <label class="switch">
+        <input type="checkbox" id="showLabels" checked>
+        <span class="slider"></span>
+      </label>
+    </div>
+
+    <hr class="divider">
+
+    <label>Série A</label>
+    <div class="row">
+      <div><input type="text" id="nameA" value="2025"></div>
+      <div class="clr"><input type="color" id="colA" value="#F47920"></div>
+    </div>
+    <input type="text" id="dataA" value="3200000, 5400000, 4100000" style="margin-top:8px"
+           placeholder="Cole do Excel ou digite separado por vírgula">
+    <div class="paste-ok" id="fb-dataA">✓ Dados colados do Excel</div>
+
+    <label>Série B <span class="hint">(deixe vazio p/ série única)</span></label>
+    <div class="row">
+      <div><input type="text" id="nameB" value="2026"></div>
+      <div class="clr"><input type="color" id="colB" value="#00995D"></div>
+    </div>
+    <input type="text" id="dataB" value="2850000, 2950000, 3050000" style="margin-top:8px"
+           placeholder="Cole do Excel ou digite separado por vírgula">
+    <div class="paste-ok" id="fb-dataB">✓ Dados colados do Excel</div>
+
+    <label>Série C <span class="hint">(opcional)</span></label>
+    <div class="row">
+      <div><input type="text" id="nameC" value="Meta"></div>
+      <div class="clr"><input type="color" id="colC" value="#B1D34B"></div>
+    </div>
+    <input type="text" id="dataC" value="" style="margin-top:8px"
+           placeholder="Deixe vazio para não usar">
+    <div class="paste-ok" id="fb-dataC">✓ Dados colados do Excel</div>
+
+    <hr class="divider">
+
+    <label>Tamanho (px)</label>
+    <div class="sz">
+      <span>L</span><input type="text" id="cw" value="560">
+      <span>A</span><input type="text" id="ch" value="380">
+      <span>· escala PNG</span>
+      <select id="scale" style="width:64px"><option>2</option><option selected>3</option><option>4</option></select>
+    </div>
+
+    <label>Fundo do PNG</label>
+    <div class="seg" id="bgSeg">
+      <button data-b="transparent" class="on">Transparente</button>
+      <button data-b="#ffffff">Branco</button>
+    </div>
+
+    <div class="actions">
+      <button class="btn btn-primary" id="png">⬇ Exportar PNG</button>
+      <button class="btn btn-ghost" id="svg">⬇ Exportar SVG</button>
+    </div>
+    <div class="hint" style="margin-top:14px">
+      Dica: selecione as células no Excel ou Google Sheets e cole (Ctrl+V) diretamente nos campos de dados.
+    </div>
+  </div>
+
+  <!-- PREVIEW -->
+  <div class="stage">
+    <span class="tag" style="background:var(--laranja)">Pré-visualização</span>
+    <div id="preview"></div>
+  </div>
+</div>
+
+<script>
+const $ = id => document.getElementById(id);
+let TYPE = 'line', PNGBG = 'transparent';
+
+/* ── parsers ── */
+function parseNums(s) {
+  return s.split(',').map(x => x.trim()).filter(x => x !== '').map(Number).filter(v => !isNaN(v));
+}
+function parseLabels(s) {
+  return s.split(',').map(x => x.trim()).filter(x => x !== '');
+}
+
+// Detecta paste do Excel (tab-separated) e converte para vírgula-separated
+function installPasteHandler(inputId, feedbackId, mode) {
+  const el = $(inputId);
+  el.addEventListener('paste', e => {
+    const raw = (e.clipboardData || window.clipboardData).getData('text');
+    if (!raw.includes('\t') && !raw.includes('\n')) return; // texto normal
+    e.preventDefault();
+
+    let values = [];
+    const rows = raw.trim().split(/\r?\n/);
+
+    if (mode === 'labels') {
+      // Para rótulos: 1 linha com tabs OU 1 coluna (múltiplas linhas, 1 valor cada)
+      if (rows.length === 1) {
+        values = rows[0].split('\t').map(v => v.trim()).filter(v => v);
+      } else {
+        values = rows.map(r => r.split('\t')[0].trim()).filter(v => v);
+      }
+      el.value = values.join(', ');
+    } else {
+      // Para dados numéricos: 1 linha ou 1 coluna de números
+      if (rows.length === 1) {
+        values = rows[0].split('\t').map(v => v.trim()).filter(v => v);
+      } else {
+        values = rows.map(r => {
+          // Pega a primeira célula com número de cada linha
+          const cells = r.split('\t').map(c => c.trim()).filter(c => c);
+          return cells[0] || '';
+        }).filter(v => v);
+      }
+      // Limpa formatação BR (1.234,56 → 1234.56)
+      values = values.map(v => v.replace(/\./g, '').replace(',', '.'));
+      el.value = values.join(', ');
+    }
+
+    // Feedback visual
+    const fb = $(feedbackId);
+    fb.classList.add('show');
+    setTimeout(() => fb.classList.remove('show'), 2500);
+    render();
+  });
+}
+
+/* ── escala ── */
+function niceMax(v) {
+  if (v <= 0) return 10;
+  const pow = Math.pow(10, Math.floor(Math.log10(v)));
+  const n = v / pow;
+  let step;
+  if (n <= 1) step = 1; else if (n <= 2) step = 2; else if (n <= 2.5) step = 2.5; else if (n <= 5) step = 5; else step = 10;
+  return step * pow;
+}
+
+function fmtY(v, fmt) {
+  switch (fmt) {
+    case 'mi':  return 'R$ ' + (v / 1e6).toLocaleString('pt-BR', { maximumFractionDigits: 1 }) + 'M';
+    case 'mil': return 'R$ ' + Math.round(v).toLocaleString('pt-BR');
+    case 'rs':  return 'R$ ' + Math.round(v).toLocaleString('pt-BR');
+    case 'pct': return v.toLocaleString('pt-BR', { maximumFractionDigits: 1 }) + '%';
+    default:    return Math.round(v).toLocaleString('pt-BR');
+  }
+}
+
+// Versão compacta para rótulos de dados (evita sobreposição)
+function fmtLabel(v, fmt) {
+  switch (fmt) {
+    case 'mi':  return 'R$' + (v / 1e6).toLocaleString('pt-BR', { maximumFractionDigits: 1 }) + 'M';
+    case 'mil': return 'R$' + Math.round(v).toLocaleString('pt-BR');
+    case 'rs':  return 'R$' + Math.round(v).toLocaleString('pt-BR');
+    case 'pct': return v.toLocaleString('pt-BR', { maximumFractionDigits: 1 }) + '%';
+    default:    return Math.round(v).toLocaleString('pt-BR');
+  }
+}
+
+/* ── builder ── */
+function build() {
+  const W = Math.max(320, parseInt($('cw').value) || 560);
+  const H = Math.max(240, parseInt($('ch').value) || 380);
+  const title = $('title').value;
+  const labels = parseLabels($('labels').value);
+  const fmt = $('fmt').value;
+  const showLbls = $('showLabels').checked;
+  const A = { name: $('nameA').value, col: $('colA').value, data: parseNums($('dataA').value) };
+  const B = { name: $('nameB').value, col: $('colB').value, data: parseNums($('dataB').value) };
+  const C = { name: $('nameC').value, col: $('colC').value, data: parseNums($('dataC').value) };
+
+  const series = [A];
+  if (B.data.length) series.push(B);
+  if (C.data.length) series.push(C);
+
+  const isStacked = TYPE === 'bar-stacked';
+
+  const SVGNS = 'http://www.w3.org/2000/svg';
+  const svg = document.createElementNS(SVGNS, 'svg');
+  svg.setAttribute('xmlns', SVGNS);
+  svg.setAttribute('viewBox', `0 0 ${W} ${H}`);
+  svg.setAttribute('width', W);
+  svg.setAttribute('height', H);
+  svg.setAttribute('font-family', "'Segoe UI',Calibri,Arial,sans-serif");
+  svg.id = 'chart';
+
+  const add = (tag, attrs, txt) => {
+    const e = document.createElementNS(SVGNS, tag);
+    for (const k in attrs) e.setAttribute(k, attrs[k]);
+    if (txt != null) e.textContent = txt;
+    svg.appendChild(e);
+    return e;
+  };
+
+  // Título
+  add('text', { x: 4, y: 22, 'font-size': 16, 'font-weight': '700', fill: '#004E4C' }, title);
+
+  // Card cinza
+  const cardY = 34;
+  add('rect', { x: 0, y: cardY, width: W, height: H - cardY, rx: 11, fill: '#F4F5F4' });
+
+  // Área de plot
+  const m = { l: 68, r: 18, t: cardY + 18, b: 58 };
+  const pw = W - m.l - m.r;
+  const ph = H - m.t - m.b;
+  const allV = series.flatMap(s => s.data);
+
+  let ymax;
+  if (isStacked) {
+    // Para empilhado, calcular soma por posição
+    const n = Math.max(...series.map(s => s.data.length));
+    let maxSum = 0;
+    for (let i = 0; i < n; i++) {
+      const sum = series.reduce((acc, s) => acc + (s.data[i] || 0), 0);
+      if (sum > maxSum) maxSum = sum;
+    }
+    ymax = niceMax(maxSum);
+  } else {
+    ymax = niceMax(Math.max(...allV, 0));
+  }
+
+  const ticks = 5;
+
+  // Gridlines + labels Y
+  for (let i = 0; i <= ticks; i++) {
+    const val = ymax * i / ticks;
+    const y = m.t + ph * (1 - i / ticks);
+    add('line', { x1: m.l, y1: y, x2: m.l + pw, y2: y, stroke: '#E3E6E4', 'stroke-width': 1 });
+    add('text', { x: m.l - 8, y: y + 4, 'font-size': 10.5, fill: '#6A7975', 'text-anchor': 'end' }, fmtY(val, fmt));
+  }
+
+  const n = labels.length || Math.max(...series.map(s => s.data.length));
+  const xAt = i => n === 1 ? m.l + pw / 2 : m.l + pw * (i / (n - 1));
+
+  // Labels eixo X
+  labels.forEach((lb, i) => {
+    add('text', { x: xAt(i), y: m.t + ph + 20, 'font-size': 11, fill: '#445' }, lb)
+      .setAttribute('text-anchor', 'middle');
+  });
+
+  /* ── linha ── */
+  if (TYPE === 'line') {
+    series.forEach(s => {
+      const pts = s.data.map((v, i) => `${xAt(i)},${m.t + ph * (1 - v / ymax)}`).join(' ');
+      add('polyline', { points: pts, fill: 'none', stroke: s.col, 'stroke-width': 3, 'stroke-linejoin': 'round', 'stroke-linecap': 'round' });
+      s.data.forEach((v, i) => {
+        const cx = xAt(i), cy = m.t + ph * (1 - v / ymax);
+        add('circle', { cx, cy, r: 5, fill: s.col });
+        if (showLbls) {
+          const lbl = fmtLabel(v, fmt);
+          const above = cy - 12;
+          const labelY = above < m.t + 6 ? cy + 16 : above;
+          const t = add('text', { x: cx, y: labelY, 'font-size': 10, 'font-weight': '700', fill: s.col, 'text-anchor': 'middle' }, lbl);
+        }
+      });
+    });
+
+  /* ── barras agrupadas ── */
+  } else if (TYPE === 'bar') {
+    const groups = n;
+    const gw = pw / groups;
+    const bars = series.length;
+    const bw = Math.min(46, gw * 0.7 / bars);
+    const radius = 4;
+    for (let i = 0; i < groups; i++) {
+      const cx = m.l + gw * (i + 0.5);
+      series.forEach((s, si) => {
+        const v = s.data[i];
+        if (v == null) return;
+        const x = cx - (bars * bw) / 2 + si * bw;
+        const barH = ph * (v / ymax);
+        const y = m.t + ph - barH;
+        add('rect', { x, y, width: bw - 3, height: barH, rx: radius, fill: s.col });
+        if (showLbls && barH > 14) {
+          const lbl = fmtLabel(v, fmt);
+          add('text', { x: x + (bw - 3) / 2, y: y - 4, 'font-size': 9.5, 'font-weight': '700', fill: s.col, 'text-anchor': 'middle' }, lbl);
+        }
+      });
+    }
+
+  /* ── barras empilhadas ── */
+  } else if (TYPE === 'bar-stacked') {
+    const groups = n;
+    const gw = pw / groups;
+    const bw = Math.min(54, gw * 0.55);
+    const radius = 4;
+    for (let i = 0; i < groups; i++) {
+      const cx = m.l + gw * (i + 0.5);
+      let stackY = m.t + ph; // base
+      series.forEach((s, si) => {
+        const v = s.data[i];
+        if (v == null || v === 0) return;
+        const barH = ph * (v / ymax);
+        const y = stackY - barH;
+        const x = cx - bw / 2;
+        // Arredondar só no topo da última barra do grupo
+        const isTop = si === series.length - 1 || series.slice(si + 1).every(ss => !ss.data[i]);
+        add('rect', { x, y, width: bw, height: barH + (isTop ? 0 : radius), rx: isTop ? radius : 0, fill: s.col });
+        if (showLbls && barH > 14) {
+          const lbl = fmtLabel(v, fmt);
+          add('text', { x: cx, y: y + barH / 2 + 4, 'font-size': 9.5, 'font-weight': '700', fill: '#fff', 'text-anchor': 'middle' }, lbl);
+        }
+        stackY -= barH;
+      });
+      // Total acima da pilha
+      if (showLbls) {
+        const total = series.reduce((acc, s) => acc + (s.data[i] || 0), 0);
+        if (total > 0) {
+          const totalY = m.t + ph * (1 - total / ymax) - 5;
+          add('text', { x: cx, y: totalY, 'font-size': 9.5, 'font-weight': '700', fill: '#004E4C', 'text-anchor': 'middle' }, fmtLabel(total, fmt));
+        }
+      }
+    }
+  }
+
+  /* ── legenda ── */
+  if (series.length) {
+    const ly = H - 20;
+    let lx = m.l;
+    series.forEach(s => {
+      const w = s.name.length * 7 + 34;
+      if (TYPE === 'line') {
+        add('line', { x1: lx, y1: ly, x2: lx + 22, y2: ly, stroke: s.col, 'stroke-width': 3 });
+        add('circle', { cx: lx + 11, cy: ly, r: 4.5, fill: s.col });
+      } else {
+        add('rect', { x: lx, y: ly - 6, width: 14, height: 12, rx: 3, fill: s.col });
+      }
+      add('text', { x: lx + 28, y: ly + 4, 'font-size': 11.5, fill: '#445' }, s.name);
+      lx += w;
+    });
+  }
+
+  return { svg, W, H };
+}
+
+/* ── render / export ── */
+function render() {
+  const { svg } = build();
+  const p = $('preview');
+  p.innerHTML = '';
+  p.appendChild(svg);
+}
+
+function exportPNG() {
+  const { svg, W, H } = build();
+  const scale = parseInt($('scale').value) || 3;
+  const xml = new XMLSerializer().serializeToString(svg);
+  const b64 = 'data:image/svg+xml;base64,' + btoa(unescape(encodeURIComponent(xml)));
+  const img = new Image();
+  img.onload = () => {
+    const c = document.createElement('canvas');
+    c.width = W * scale; c.height = H * scale;
+    const ctx = c.getContext('2d');
+    if (PNGBG !== 'transparent') { ctx.fillStyle = PNGBG; ctx.fillRect(0, 0, c.width, c.height); }
+    ctx.drawImage(img, 0, 0, c.width, c.height);
+    const a = document.createElement('a');
+    a.download = ($('title').value.replace(/[^\w\-]+/g, '_') || 'grafico') + '.png';
+    a.href = c.toDataURL('image/png');
+    a.click();
+  };
+  img.src = b64;
+}
+
+function exportSVG() {
+  const { svg } = build();
+  const xml = new XMLSerializer().serializeToString(svg);
+  const blob = new Blob([xml], { type: 'image/svg+xml' });
+  const a = document.createElement('a');
+  a.download = ($('title').value.replace(/[^\w\-]+/g, '_') || 'grafico') + '.svg';
+  a.href = URL.createObjectURL(blob);
+  a.click();
+}
+
+/* ── eventos ── */
+['title', 'labels', 'fmt', 'nameA', 'colA', 'dataA', 'nameB', 'colB', 'dataB', 'nameC', 'colC', 'dataC', 'cw', 'ch', 'showLabels'].forEach(id => {
+  const el = $(id);
+  if (el) el.addEventListener('input', render);
+});
+
+$('typeSeg').addEventListener('click', e => {
+  if (e.target.dataset.t) {
+    TYPE = e.target.dataset.t;
+    [...$('typeSeg').children].forEach(b => b.classList.toggle('on', b === e.target));
+    render();
+  }
+});
+
+$('bgSeg').addEventListener('click', e => {
+  if (e.target.dataset.b) {
+    PNGBG = e.target.dataset.b;
+    [...$('bgSeg').children].forEach(b => b.classList.toggle('on', b === e.target));
+  }
+});
+
+$('png').addEventListener('click', exportPNG);
+$('svg').addEventListener('click', exportSVG);
+
+// Instalar handlers de paste
+installPasteHandler('labels', 'fb-labels', 'labels');
+installPasteHandler('dataA', 'fb-dataA', 'data');
+installPasteHandler('dataB', 'fb-dataB', 'data');
+installPasteHandler('dataC', 'fb-dataC', 'data');
+
+render();
+</script>
+</body>
+</html>
