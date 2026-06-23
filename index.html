@@ -337,20 +337,53 @@ function build() {
 
   /* ── linha ── */
   if (TYPE === 'line') {
+    // 1ª passagem: linhas e pontos
     series.forEach(s => {
       const pts = s.data.map((v, i) => `${xAt(i)},${m.t + ph * (1 - v / ymax)}`).join(' ');
       add('polyline', { points: pts, fill: 'none', stroke: s.col, 'stroke-width': 3, 'stroke-linejoin': 'round', 'stroke-linecap': 'round' });
       s.data.forEach((v, i) => {
         const cx = xAt(i), cy = m.t + ph * (1 - v / ymax);
         add('circle', { cx, cy, r: 5, fill: s.col });
-        if (showLbls) {
-          const lbl = fmtLabel(v, fmt);
-          const above = cy - 12;
-          const labelY = above < m.t + 6 ? cy + 16 : above;
-          const t = add('text', { x: cx, y: labelY, 'font-size': 10, 'font-weight': '700', fill: s.col, 'text-anchor': 'middle' }, lbl);
-        }
       });
     });
+
+    // 2ª passagem: rótulos com resolução de colisão por coluna
+    if (showLbls) {
+      const MIN_GAP = 13;
+      const cols = Math.max(...series.map(s => s.data.length), labels.length);
+      for (let i = 0; i < cols; i++) {
+        // Coletar pontos desta coluna
+        const pts = series
+          .map(s => ({ v: s.data[i], col: s.col }))
+          .filter(p => p.v != null && !isNaN(p.v));
+        if (!pts.length) continue;
+
+        // Ordenar por valor descendente (maior valor = ponto mais alto na tela)
+        pts.sort((a, b) => b.v - a.v);
+
+        // Preferência: maior valor → acima; menor valor → abaixo; meio → acima
+        const placements = pts.map((pt, rank) => {
+          const cy = m.t + ph * (1 - pt.v / ymax);
+          const goBelow = pts.length > 1 && rank === pts.length - 1;
+          return { col: pt.col, cy, labelY: goBelow ? cy + 14 : cy - 13, text: fmtLabel(pt.v, fmt) };
+        });
+
+        // Resolver colisões ordenando por labelY e forçando gap mínimo
+        placements.sort((a, b) => a.labelY - b.labelY);
+        for (let j = 1; j < placements.length; j++) {
+          if (placements[j].labelY - placements[j - 1].labelY < MIN_GAP) {
+            placements[j].labelY = placements[j - 1].labelY + MIN_GAP;
+          }
+        }
+
+        // Renderizar
+        const cx = xAt(i);
+        placements.forEach(pl => {
+          const clampedY = Math.max(m.t + 9, Math.min(m.t + ph + 13, pl.labelY));
+          add('text', { x: cx, y: clampedY, 'font-size': 10, 'font-weight': '700', fill: pl.col, 'text-anchor': 'middle' }, pl.text);
+        });
+      }
+    }
 
   /* ── barras agrupadas ── */
   } else if (TYPE === 'bar') {
